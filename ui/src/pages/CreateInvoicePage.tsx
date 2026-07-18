@@ -8,8 +8,10 @@ import {
 import {
   computePaymentCommitment,
   createInvoiceCommitment,
+  deployConfidentialPayment,
 } from '../lib/midnight'
 import {
+  describeError,
   invoiceToPrivateState,
   normalizeInvoice,
   randomBytes,
@@ -21,6 +23,7 @@ import type {
   InvoiceQrPayload,
   WalletSession,
 } from '../types'
+import type { DeploymentStage } from '../lib/midnight'
 
 type Props = {
   session: WalletSession | null
@@ -60,6 +63,14 @@ export function CreateInvoicePage({
 }: Props) {
   const [invoice, setInvoice] = useState<InvoiceData>(emptyInvoice)
   const [status, setStatus] = useState<'idle' | 'working' | 'ready'>('idle')
+  const [deploymentStatus, setDeploymentStatus] = useState<
+    'idle' | 'deploying' | 'deployed'
+  >('idle')
+  const [deploymentTxId, setDeploymentTxId] = useState<string | null>(null)
+  const [deploymentStage, setDeploymentStage] = useState<DeploymentStage | null>(
+    null,
+  )
+  const [deploymentError, setDeploymentError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<CreatedInvoice | null>(null)
 
@@ -82,6 +93,38 @@ export function CreateInvoicePage({
     setInvoice((current) => ({ ...current, [field]: value }))
     setCreated(null)
     setStatus('idle')
+  }
+
+  async function deployContract() {
+    setDeploymentError(null)
+    setDeploymentTxId(null)
+    setDeploymentStage(null)
+    if (session === null) {
+      setDeploymentError(
+        'Connect Lace or another Midnight wallet before deploying.',
+      )
+      return
+    }
+
+    setDeploymentStatus('deploying')
+    try {
+      const deployment = await deployConfidentialPayment(
+        session,
+        setDeploymentStage,
+        (submitted) => {
+          onContractAddressChange(submitted.contractAddress)
+          setDeploymentTxId(submitted.txId)
+        },
+      )
+      onContractAddressChange(deployment.contractAddress)
+      setDeploymentTxId(deployment.txId)
+      setDeploymentStatus('deployed')
+    } catch (reason) {
+      setDeploymentError(
+        describeError(reason, 'Contract deployment failed without error details.'),
+      )
+      setDeploymentStatus('idle')
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -202,15 +245,59 @@ export function CreateInvoicePage({
             </div>
           </div>
 
-          <label className="full-field">
+          <label className="full-field contract-field">
             <span>Deployed contract address</span>
-            <input
-              className="mono-input"
-              value={contractAddress}
-              onChange={(event) => onContractAddressChange(event.target.value)}
-              placeholder="64-character contract address"
-              required
-            />
+            <div className="contract-control">
+              <input
+                className="mono-input"
+                value={contractAddress}
+                onChange={(event) => {
+                  onContractAddressChange(event.target.value)
+                  setDeploymentStatus('idle')
+                  setDeploymentTxId(null)
+                  setDeploymentStage(null)
+                  setDeploymentError(null)
+                }}
+                placeholder="64-character contract address"
+                required
+              />
+              <button
+                className="deploy-button"
+                type="button"
+                disabled={
+                  session === null ||
+                  deploymentStatus === 'deploying' ||
+                  status === 'working'
+                }
+                onClick={deployContract}
+              >
+                {deploymentStatus === 'deploying'
+                  ? deploymentStage === 'checking-wallet'
+                    ? 'Checking DUST…'
+                    : deploymentStage === 'preparing'
+                    ? 'Preparing…'
+                    : deploymentStage === 'proving'
+                      ? 'Generating proof…'
+                      : deploymentStage === 'authorizing'
+                        ? 'Confirm in Lace…'
+                        : deploymentStage === 'submitting'
+                          ? 'Submitting…'
+                          : deploymentStage === 'indexing'
+                            ? 'Waiting for indexer…'
+                            : 'Deploying…'
+                  : 'Deploy new contract'}
+              </button>
+            </div>
+            {deploymentStatus === 'deployed' && deploymentTxId !== null && (
+              <small className="deployment-success" role="status">
+                Deployed and selected · transaction {deploymentTxId}
+              </small>
+            )}
+            {deploymentError !== null && (
+              <small className="deployment-error" role="alert">
+                {deploymentError}
+              </small>
+            )}
           </label>
 
           <div className="field-grid">

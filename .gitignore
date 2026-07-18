@@ -9,6 +9,8 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+logs/
+midnight-level-db/
 
 # Local environment and secrets
 .env
@@ -27,6 +29,7 @@ build/
 # Testing
 coverage/
 .nyc_output
+.confidential-payment-test-CH2PF8/
 
 # AI
 .agents/

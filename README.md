@@ -100,6 +100,44 @@ yarn env:up
 
 Leave the proof server running for the following steps.
 
+### Fund a local Lace wallet
+
+With Lace connected to the `Undeployed` network, copy both its unshielded
+NIGHT address and its DUST address. Start the local stack, then run:
+
+```bash
+yarn env:up
+yarn fund:local
+```
+
+The command prompts for both addresses and transfers 50,000 test NIGHT from
+the local genesis wallet. It also designates DUST generation from the genesis
+wallet's remaining NIGHT to the supplied Lace DUST address. The Lace recovery
+phrase is never requested or stored.
+
+For non-interactive use:
+
+```bash
+yarn fund:local \
+  --night-address mn_addr_undeployed1... \
+  --dust-address mn_dust_undeployed1... \
+  --amount 50000
+```
+
+If NIGHT was transferred but DUST designation failed, retry only the DUST step
+without sending more NIGHT:
+
+```bash
+yarn fund:local --dust-only --dust-address mn_dust_undeployed1...
+```
+
+After the command succeeds, resync Lace on `Undeployed` and wait until the new
+NIGHT and spendable DUST are visible before deploying. Re-run the funding
+command after replacing or recreating the local chain because local UTXOs do
+not survive a fresh chain. The local genesis wallet has one active DUST
+recipient: funding a different Lace DUST address later redirects future DUST
+generation to that address.
+
 To deploy the contract, you'll need a wallet. The local devnet package comes with 3 pre-funded wallets.
 
 

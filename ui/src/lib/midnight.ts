@@ -1,6 +1,7 @@
 import { CompiledContract } from '@midnight-ntwrk/compact-js'
 import {
   ContractState,
+  sampleSigningKey,
   type ChargedState,
 } from '@midnight-ntwrk/compact-runtime'
 import type {
@@ -14,6 +15,7 @@ import {
   ZswapChainState,
 } from '@midnight-ntwrk/ledger-v8'
 import {
+  createUnprovenDeployTx,
   createUnprovenCallTx,
   submitTxAsync,
 } from '@midnight-ntwrk/midnight-js-contracts'
@@ -31,7 +33,7 @@ import type {
   InvoicePrivateState,
   WalletSession,
 } from '../types'
-import { fromHex, toHex } from './encoding'
+import { describeError, fromHex, toHex } from './encoding'
 
 export const PRIVATE_STATE_ID = 'confidentialInvoiceState'
 export const DEFAULT_NETWORK =
@@ -56,6 +58,11 @@ const compiledContract = CompiledContract.make(
 
 type SerializableTransaction = {
   serialize(): Uint8Array
+}
+
+type FinalizedTransaction = SerializableTransaction & {
+  identifiers(): string[]
+  transactionHash(): string
 }
 
 type ProveableTransaction = {
@@ -225,6 +232,8 @@ export async function connectWallet(
   if (typeof api.hintUsage === 'function') {
     await api.hintUsage([
       'getConfiguration',
+      'getConnectionStatus',
+      'getDustBalance',
       'getShieldedAddresses',
       'getUnshieldedAddress',
       'getProvingProvider',
@@ -259,23 +268,46 @@ export async function connectWallet(
     getCoinPublicKey: () => shielded.shieldedCoinPublicKey,
     getEncryptionPublicKey: () => shielded.shieldedEncryptionPublicKey,
     async balanceTx(tx: SerializableTransaction) {
-      const balanced = await api.balanceUnsealedTransaction(toHex(tx.serialize()))
-      if (!balanced.tx) {
-        throw new Error('Wallet did not return a balanced transaction.')
+      try {
+        const balanced = await api.balanceUnsealedTransaction(
+          toHex(tx.serialize()),
+        )
+        if (!balanced.tx) {
+          throw new Error('Wallet did not return a balanced transaction.')
+        }
+        return Transaction.deserialize(
+          'signature',
+          'proof',
+          'binding',
+          fromHex(balanced.tx),
+        )
+      } catch (reason) {
+        throw new Error(
+          `Lace could not approve or balance the transaction: ${describeError(
+            reason,
+            'the wallet returned no error details',
+          )}`,
+          { cause: reason },
+        )
       }
-      return Transaction.deserialize(
-        'signature',
-        'proof',
-        'binding',
-        fromHex(balanced.tx),
-      )
     },
   }
   const midnightProvider = {
-    async submitTx(tx: SerializableTransaction) {
+    async submitTx(tx: FinalizedTransaction) {
       const serialized = toHex(tx.serialize())
-      await api.submitTransaction(serialized)
-      return serialized.slice(0, 64)
+      const txId = tx.identifiers()[0] ?? tx.transactionHash()
+      try {
+        await api.submitTransaction(serialized)
+      } catch (reason) {
+        throw new Error(
+          `Lace approved the transaction but could not submit it: ${describeError(
+            reason,
+            'the wallet returned no error details',
+          )}`,
+          { cause: reason },
+        )
+      }
+      return txId
     },
   }
   const providers = {
@@ -304,6 +336,131 @@ export function computePaymentCommitment(
     privateState.intent,
     privateState.nonce,
   )
+}
+
+export type ContractDeployment = {
+  contractAddress: string
+  txId: string
+}
+
+export type DeploymentStage =
+  | 'checking-wallet'
+  | 'preparing'
+  | 'proving'
+  | 'authorizing'
+  | 'submitting'
+  | 'indexing'
+
+export async function deployConfidentialPayment(
+  session: WalletSession,
+  onStage?: (stage: DeploymentStage) => void,
+  onSubmitted?: (deployment: ContractDeployment) => void,
+): Promise<ContractDeployment> {
+  onStage?.('checking-wallet')
+  const [connection, dust] = await Promise.all([
+    session.api.getConnectionStatus(),
+    session.api.getDustBalance(),
+  ])
+  if (connection.status !== 'connected') {
+    throw new Error('Lace disconnected. Reconnect the wallet before deploying.')
+  }
+  if (connection.networkId !== session.config.networkId) {
+    throw new Error(
+      `Lace switched to ${connection.networkId}, but this session uses ${session.config.networkId}. Reconnect on the intended network.`,
+    )
+  }
+  if (dust.balance <= 0n) {
+    const generationHint =
+      dust.cap <= 0n
+        ? 'Fund the Lace wallet with NIGHT and register it for DUST generation.'
+        : 'Wait for DUST generation and wallet synchronization to complete.'
+    throw new Error(
+      `Lace has no available DUST on ${connection.networkId}. ${generationHint}`,
+    )
+  }
+
+  onStage?.('preparing')
+  const initialPrivateState: InvoicePrivateState = {
+    intent: {
+      merchantTarget: new Uint8Array(32),
+      amount: 0n,
+      invoiceDigest: new Uint8Array(32),
+    },
+    nonce: new Uint8Array(32),
+    receiptSecret: new Uint8Array(32),
+  }
+
+  // Midnight.js's deployment generics do not preserve the generated
+  // contract's witness type. Keep the compatibility cast at the SDK edge.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const providers = session.providers as any
+  const deployment = await createUnprovenDeployTx(providers, {
+    compiledContract,
+    initialPrivateState,
+    signingKey: sampleSigningKey(),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any)
+  const contractAddress = deployment.public.contractAddress
+
+  let provenTx: unknown
+  try {
+    onStage?.('proving')
+    provenTx = await providers.proofProvider.proveTx(
+      deployment.private.unprovenTx,
+    )
+  } catch (reason) {
+    throw new Error(
+      `Deployment proof generation failed: ${describeError(
+        reason,
+        'the proving provider returned no error details',
+      )}`,
+      { cause: reason },
+    )
+  }
+
+  let balancedTx: FinalizedTransaction
+  try {
+    onStage?.('authorizing')
+    balancedTx = await providers.walletProvider.balanceTx(provenTx)
+  } catch (reason) {
+    throw new Error(
+      describeError(
+        reason,
+        `Lace returned no balancing details. Available DUST: ${dust.balance.toString()} (cap ${dust.cap.toString()}). Ensure Lace is fully synced and retry after the balance updates.`,
+      ),
+      { cause: reason },
+    )
+  }
+
+  let txId: string
+  try {
+    onStage?.('submitting')
+    txId = await providers.midnightProvider.submitTx(balancedTx)
+  } catch (reason) {
+    throw new Error(
+      describeError(reason, 'Lace could not submit the deployment transaction.'),
+      { cause: reason },
+    )
+  }
+
+  session.privateStateProvider.setContractAddress(contractAddress)
+  await Promise.all([
+    session.privateStateProvider.set(PRIVATE_STATE_ID, initialPrivateState),
+    session.privateStateProvider.setSigningKey(
+      contractAddress,
+      deployment.private.signingKey,
+    ),
+  ])
+  onSubmitted?.({ contractAddress, txId })
+  onStage?.('indexing')
+  await waitFor(
+    async () =>
+      (await providers.publicDataProvider.queryContractState(contractAddress)) !==
+      null,
+    'Deployment was submitted but the contract was not indexed in time.',
+  )
+
+  return { contractAddress, txId }
 }
 
 async function readLedger(session: WalletSession, contractAddress: string) {

@@ -450,6 +450,56 @@
   font: 12px/1 var(--mono);
 }
 
+.contract-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.deploy-button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.deploy-button:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper-bright);
+}
+
+.deploy-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.contract-field .deployment-success {
+  margin-top: 10px;
+  color: var(--success);
+  font: 700 9px/1.5 var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.contract-field .deployment-error {
+  display: block;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--signal);
+  background: #f9e6df;
+  color: #792817;
+  font: 700 10px/1.5 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .amount-field > div {
   display: grid;
   grid-template-columns: 90px 1fr;
@@ -1137,6 +1187,10 @@
   }
 
   .field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .contract-control {
     grid-template-columns: 1fr;
   }
 

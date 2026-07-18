@@ -103,6 +103,21 @@ export async function qrPayloadToPrivateState(
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
+export function describeError(reason: unknown, fallback: string): string {
+  if (reason instanceof Error && reason.message.trim()) return reason.message
+  if (typeof reason === 'string' && reason.trim()) return reason
+  if (isRecord(reason)) {
+    for (const key of ['message', 'error', 'reason', 'details'] as const) {
+      const value = reason[key]
+      if (typeof value === 'string' && value.trim()) return value
+      if (isRecord(value) && typeof value.message === 'string' && value.message.trim()) {
+        return value.message
+      }
+    }
+  }
+  return fallback
+}
+
 export function parseInvoiceQrPayload(raw: string): InvoiceQrPayload {
   let value: unknown
   try {

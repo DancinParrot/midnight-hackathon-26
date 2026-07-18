@@ -6,16 +6,16 @@ import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-pri
 import { type MidnightWalletProvider } from './wallet.js';
 import { type NetworkConfig } from './config.js';
 
-export type HelloWorldCircuits = 'storeMessage';
+export type DefaultCircuits = 'storeMessage';
 
-export type HelloWorldProviders = MidnightProviders<any>;
+export type DefaultProviders = MidnightProviders<any>;
 
 export function buildProviders(
     wallet: MidnightWalletProvider,
     zkConfigPath: string,
     config: NetworkConfig,
-): HelloWorldProviders {
-    const zkConfigProvider = new NodeZkConfigProvider<HelloWorldCircuits>(zkConfigPath);
+): DefaultProviders {
+    const zkConfigProvider = new NodeZkConfigProvider<DefaultCircuits>(zkConfigPath);
 
     return {
         privateStateProvider: levelPrivateStateProvider({

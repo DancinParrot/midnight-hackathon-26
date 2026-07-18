@@ -4,6 +4,7 @@ import {
   type EncPublicKey,
   type FinalizedTransaction,
   LedgerParameters,
+  nativeToken,
   ZswapSecretKeys,
 } from '@midnight-ntwrk/midnight-js-protocol/ledger';
 import type {
@@ -12,7 +13,13 @@ import type {
   WalletProvider,
 } from '@midnight-ntwrk/midnight-js-types';
 import { ttlOneHour } from '@midnight-ntwrk/midnight-js-utils';
-import type { WalletFacade, FacadeState, UnshieldedKeystore } from '@midnight-ntwrk/wallet-sdk';
+import type {
+  DustAddress,
+  FacadeState,
+  UnshieldedAddress,
+  UnshieldedKeystore,
+  WalletFacade,
+} from '@midnight-ntwrk/wallet-sdk';
 import {
   type DustWalletOptions,
   type EnvironmentConfiguration,
@@ -28,15 +35,21 @@ export type WalletSecret =
 export class MidnightWalletProvider implements MidnightProvider, WalletProvider {
   readonly wallet: WalletFacade;
   readonly unshieldedKeystore: UnshieldedKeystore;
+  private readonly logger: Logger;
+  private readonly zswapSecretKeys: ZswapSecretKeys;
+  private readonly dustSecretKey: DustSecretKey;
 
   private constructor(
-    private readonly logger: Logger,
+    logger: Logger,
     wallet: WalletFacade,
-    private readonly zswapSecretKeys: ZswapSecretKeys,
-    private readonly dustSecretKey: DustSecretKey,
+    zswapSecretKeys: ZswapSecretKeys,
+    dustSecretKey: DustSecretKey,
     unshieldedKeystore: UnshieldedKeystore,
   ) {
+    this.logger = logger;
     this.wallet = wallet;
+    this.zswapSecretKeys = zswapSecretKeys;
+    this.dustSecretKey = dustSecretKey;
     this.unshieldedKeystore = unshieldedKeystore;
   }
 
@@ -65,6 +78,86 @@ export class MidnightWalletProvider implements MidnightProvider, WalletProvider 
 
   submitTx(tx: FinalizedTransaction): Promise<string> {
     return this.wallet.submitTransaction(tx);
+  }
+
+  async transferNight(
+    receiverAddress: UnshieldedAddress,
+    amount: bigint,
+  ): Promise<string> {
+    const recipe = await this.wallet.transferTransaction(
+      [
+        {
+          type: 'unshielded',
+          outputs: [
+            {
+              type: nativeToken().raw,
+              receiverAddress,
+              amount,
+            },
+          ],
+        },
+      ],
+      {
+        shieldedSecretKeys: this.zswapSecretKeys,
+        dustSecretKey: this.dustSecretKey,
+      },
+      { ttl: ttlOneHour() },
+    );
+    const signed = await this.wallet.signRecipe(
+      recipe,
+      (payload) => this.unshieldedKeystore.signData(payload),
+    );
+    const finalized = await this.wallet.finalizeRecipe(signed);
+    return this.wallet.submitTransaction(finalized);
+  }
+
+  async registerNightForDust(
+    dustReceiverAddress?: DustAddress,
+  ): Promise<string | null> {
+    const state = await Rx.firstValueFrom(
+      this.wallet.state().pipe(
+        Rx.filter((candidate) =>
+          isProgressStrictlyComplete(candidate.unshielded.progress),
+        ),
+      ),
+    );
+    const nightCoins = state.unshielded.availableCoins.filter(
+      (coin) => coin.utxo.type === nativeToken().raw,
+    );
+    const coinsToRegister =
+      dustReceiverAddress === undefined
+        ? nightCoins.filter(
+            (coin) => coin.meta.registeredForDustGeneration === false,
+          )
+        : nightCoins;
+
+    if (coinsToRegister.length === 0) {
+      return null;
+    }
+
+    const recipe = await this.wallet.registerNightUtxosForDustGeneration(
+      coinsToRegister,
+      this.unshieldedKeystore.getPublicKey(),
+      (payload) => this.unshieldedKeystore.signData(payload),
+      dustReceiverAddress,
+    );
+    const recipeToFinalize =
+      dustReceiverAddress === undefined
+        ? recipe
+        // Redesignation cannot pay its own fee from newly generated DUST.
+        : await this.wallet.balanceUnprovenTransaction(
+            recipe.transaction,
+            {
+              shieldedSecretKeys: this.zswapSecretKeys,
+              dustSecretKey: this.dustSecretKey,
+            },
+            {
+              ttl: ttlOneHour(),
+              tokenKindsToBalance: ['dust'],
+            },
+          );
+    const finalized = await this.wallet.finalizeRecipe(recipeToFinalize);
+    return this.wallet.submitTransaction(finalized);
   }
 
   async start(): Promise<void> {

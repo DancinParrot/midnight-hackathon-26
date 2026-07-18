@@ -21,6 +21,7 @@
     "@midnight-ntwrk/midnight-js-network-id": "^4.1.1",
     "@midnight-ntwrk/midnight-js-types": "^4.1.1",
     "assert": "^2.1.0",
+    "buffer": "^6.0.3",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",

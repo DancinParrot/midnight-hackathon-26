@@ -16,7 +16,8 @@
     "env:down": "docker compose down",
     "proof:up": "docker compose up -d --wait proof-server",
     "proof:down": "docker compose stop proof-server",
-    "wait:dust": "vite-node scripts/wait-for-dust.ts",
+    "fund:local": "node --experimental-strip-types scripts/fund-local-lace.ts",
+    "wait:dust": "node --experimental-strip-types scripts/wait-for-dust.ts",
     "validate": "yarn env:up && yarn test:local; yarn env:down"
   },
   "dependencies": {

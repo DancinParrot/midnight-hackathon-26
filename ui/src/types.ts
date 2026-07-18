@@ -48,6 +48,7 @@ export type WalletSession = {
   privateStateProvider: {
     setContractAddress(address: string): void
     set(id: string, state: InvoicePrivateState): Promise<void>
+    setSigningKey(address: string, key: unknown): Promise<void>
   }
 }
 

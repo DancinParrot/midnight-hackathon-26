@@ -25,8 +25,8 @@ function App() {
   })
   const [contractAddress, setContractAddressState] = useState(
     () =>
-      import.meta.env.VITE_CONTRACT_ADDRESS?.trim() ||
       window.localStorage.getItem('veil-invoice:contract-address') ||
+      import.meta.env.VITE_CONTRACT_ADDRESS?.trim() ||
       '',
   )
 
