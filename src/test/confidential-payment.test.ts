@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 type PaymentIntent = {
   merchantTarget: Uint8Array;
   amount: bigint;
+  invoiceDigest: Uint8Array;
 };
 
 type PaymentPrivateState = {
@@ -91,6 +92,7 @@ const makePrivateState = (): PaymentPrivateState => ({
   intent: {
     merchantTarget: bytes(0x11),
     amount: 1_250n,
+    invoiceDigest: bytes(0x55),
   },
   nonce: bytes(0x22),
   receiptSecret: bytes(0x33),

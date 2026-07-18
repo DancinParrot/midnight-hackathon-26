@@ -8,14 +8,14 @@ export {
   type Ledger,
   type ImpureCircuits,
   type PureCircuits,
-} from './managed/hello-world/contract/index.js';
-import { Contract } from './managed/hello-world/contract/index.js';
+} from './managed/confidential-payment/contract/index.js';
+import { Contract } from './managed/confidential-payment/contract/index.js';
 
 const currentDir = path.resolve(new URL(import.meta.url).pathname, '..');
-export const zkConfigPath = path.resolve(currentDir, 'managed', 'hello-world');
+export const zkConfigPath = path.resolve(currentDir, 'managed', 'confidential-payment');
 
-export const CompiledHelloWorldContract = CompiledContract.make(
-  'HelloWorldContract',
+export const CompiledConfidentialPaymentContract = CompiledContract.make(
+  'ConfidentialPaymentContract',
   Contract,
 ).pipe(
   CompiledContract.withVacantWitnesses,

@@ -5,12 +5,14 @@ import CompactStandardLibrary;
 struct PaymentIntent {
   merchantTarget: Bytes<32>,
   amount: Uint<128>,
+  invoiceDigest: Bytes<32>,
 }
 
 struct PaymentCommitmentPreimage {
   domain: Bytes<32>,
   merchantTarget: Bytes<32>,
   amount: Uint<128>,
+  invoiceDigest: Bytes<32>,
 }
 
 struct ReceiptPreimage {
@@ -28,17 +30,17 @@ witness paymentNonce(): Bytes<32>;
 witness receiptSecret(): Bytes<32>;
 
 export circuit createPaymentCommitment(): [] {
-  const commitment = makePaymentCommitment(paymentIntent(), paymentNonce());
+  const commitment = computePaymentCommitment(paymentIntent(), paymentNonce());
 
   assert(!paymentCommitments.member(commitment), "payment commitment already exists");
   paymentCommitments.insert(commitment);
 }
 
 export circuit verifyPaymentProof(): [] {
-  const commitment = makePaymentCommitment(paymentIntent(), paymentNonce());
+  const commitment = computePaymentCommitment(paymentIntent(), paymentNonce());
 
-  // Recomputing the commitment constrains both the merchant target and amount
-  // to the private values supplied to this proof.
+  // Recomputing the commitment constrains the merchant target, amount, and
+  // complete invoice digest to the private values supplied to this proof.
   assert(paymentCommitments.member(disclose(commitment)), "payment proof does not match a commitment");
 
   const verificationRecord = disclose(makeVerificationRecord(commitment, receiptSecret()));
@@ -47,7 +49,7 @@ export circuit verifyPaymentProof(): [] {
 }
 
 export circuit consumeReceipt(): [] {
-  const commitment = makePaymentCommitment(paymentIntent(), paymentNonce());
+  const commitment = computePaymentCommitment(paymentIntent(), paymentNonce());
   const secret = receiptSecret();
   const verificationRecord = makeVerificationRecord(commitment, secret);
 
@@ -58,11 +60,12 @@ export circuit consumeReceipt(): [] {
   usedReceipts.insert(nullifier);
 }
 
-pure circuit makePaymentCommitment(intent: PaymentIntent, nonce: Bytes<32>): Bytes<32> {
+export pure circuit computePaymentCommitment(intent: PaymentIntent, nonce: Bytes<32>): Bytes<32> {
   const preimage = PaymentCommitmentPreimage {
     domain: pad(32, "confidential-payment:intent:v1"),
     merchantTarget: intent.merchantTarget,
     amount: intent.amount,
+    invoiceDigest: intent.invoiceDigest,
   };
 
   return persistentCommit<PaymentCommitmentPreimage>(preimage, nonce);
