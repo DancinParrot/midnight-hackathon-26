@@ -1,0 +1,95 @@
+pragma language_version 0.23;
+
+import CompactStandardLibrary;
+
+struct PaymentIntent {
+  merchantTarget: Bytes<32>,
+  amount: Uint<128>,
+}
+
+struct PaymentCommitmentPreimage {
+  domain: Bytes<32>,
+  merchantTarget: Bytes<32>,
+  amount: Uint<128>,
+}
+
+struct ReceiptPreimage {
+  domain: Bytes<32>,
+  paymentCommitment: Bytes<32>,
+  receiptSecret: Bytes<32>,
+}
+
+export ledger paymentCommitments: Set<Bytes<32>>;
+export ledger verificationRecords: Set<Bytes<32>>;
+export ledger usedReceipts: Set<Bytes<32>>;
+
+witness paymentIntent(): PaymentIntent;
+witness paymentNonce(): Bytes<32>;
+witness receiptSecret(): Bytes<32>;
+
+export circuit createPaymentCommitment(): [] {
+  const commitment = makePaymentCommitment(paymentIntent(), paymentNonce());
+
+  assert(!paymentCommitments.member(commitment), "payment commitment already exists");
+  paymentCommitments.insert(commitment);
+}
+
+export circuit verifyPaymentProof(): [] {
+  const commitment = makePaymentCommitment(paymentIntent(), paymentNonce());
+
+  // Recomputing the commitment constrains both the merchant target and amount
+  // to the private values supplied to this proof.
+  assert(paymentCommitments.member(disclose(commitment)), "payment proof does not match a commitment");
+
+  const verificationRecord = disclose(makeVerificationRecord(commitment, receiptSecret()));
+  assert(!verificationRecords.member(verificationRecord), "payment proof already verified");
+  verificationRecords.insert(verificationRecord);
+}
+
+export circuit consumeReceipt(): [] {
+  const commitment = makePaymentCommitment(paymentIntent(), paymentNonce());
+  const secret = receiptSecret();
+  const verificationRecord = makeVerificationRecord(commitment, secret);
+
+  assert(verificationRecords.member(disclose(verificationRecord)), "payment proof has not been verified");
+
+  const nullifier = disclose(makeReceiptNullifier(commitment, secret));
+  assert(!usedReceipts.member(nullifier), "receipt already consumed");
+  usedReceipts.insert(nullifier);
+}
+
+pure circuit makePaymentCommitment(intent: PaymentIntent, nonce: Bytes<32>): Bytes<32> {
+  const preimage = PaymentCommitmentPreimage {
+    domain: pad(32, "confidential-payment:intent:v1"),
+    merchantTarget: intent.merchantTarget,
+    amount: intent.amount,
+  };
+
+  return persistentCommit<PaymentCommitmentPreimage>(preimage, nonce);
+}
+
+pure circuit makeVerificationRecord(
+  paymentCommitment: Bytes<32>,
+  secret: Bytes<32>,
+): Bytes<32> {
+  const preimage = ReceiptPreimage {
+    domain: pad(32, "confidential-payment:verify:v1"),
+    paymentCommitment: paymentCommitment,
+    receiptSecret: secret,
+  };
+
+  return persistentHash<ReceiptPreimage>(preimage);
+}
+
+pure circuit makeReceiptNullifier(
+  paymentCommitment: Bytes<32>,
+  secret: Bytes<32>,
+): Bytes<32> {
+  const preimage = ReceiptPreimage {
+    domain: pad(32, "confidential-payment:receipt:v1"),
+    paymentCommitment: paymentCommitment,
+    receiptSecret: secret,
+  };
+
+  return persistentHash<ReceiptPreimage>(preimage);
+}
