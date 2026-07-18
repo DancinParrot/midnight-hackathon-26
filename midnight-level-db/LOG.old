@@ -1,6 +1,0 @@
-2026/07/18-06:17:26.387145 7f159bfff6c0 Recovering log #61
-2026/07/18-06:17:26.387168 7f159bfff6c0 Level-0 table #63: started
-2026/07/18-06:17:26.389575 7f159bfff6c0 Level-0 table #63: 1394 bytes OK
-2026/07/18-06:17:26.396031 7f159bfff6c0 Delete type=3 #59
-2026/07/18-06:17:26.396053 7f159bfff6c0 Delete type=0 #61
-2026/07/18-06:17:26.400322 7f0d69fef6c0 Moved #63 to level-1 1394 bytes OK: files[ 3 12 0 0 0 0 0 ]

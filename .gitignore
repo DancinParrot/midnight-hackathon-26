@@ -25,6 +25,7 @@ build/
 .node_repl_history
 .cache/
 .npm/
+.yarn/
 
 # Testing
 coverage/
