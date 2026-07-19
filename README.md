@@ -1,7 +1,7 @@
 <a id="readme-top"></a>
 
 <div align="center">
-  <img src="ui/src/assets/hero.png" alt="ProveNow layered commitment mark" width="180" />
+  <img src="ui/src/assets/hero.png" alt="ProveNow logo" width="180" />
 
   <h1>ProveNow</h1>
 
