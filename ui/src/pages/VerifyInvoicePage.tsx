@@ -103,8 +103,8 @@ export function VerifyInvoicePage({ session, onRequestConnect }: Props) {
         <div>
           <span className="eyebrow">Upload · Prove · Confirm</span>
           <h1>
-            Trust the proof,
-            <em> not the paper.</em>
+            Trust the math,
+            <em> not the screenshot.</em>
           </h1>
         </div>
         <p>

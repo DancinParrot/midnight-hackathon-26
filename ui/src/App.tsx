@@ -127,13 +127,13 @@ function App() {
   return (
     <div className="app-shell">
       <header className="site-header">
-        <a className="brand" href="#create" aria-label="Veil Invoice home">
+        <a className="brand" href="#create" aria-label="ProveNow home">
           <span className="brand-mark" aria-hidden="true">
-            V
+           P 
           </span>
           <span>
-            <strong>Veil Invoice</strong>
-            <small>Private proof desk</small>
+            <strong>ProveNow</strong>
+            <small>Prove your PayNow</small>
           </span>
         </a>
 
