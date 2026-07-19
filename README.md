@@ -2,9 +2,6 @@
 
 <div align="center">
   <img src="ui/src/assets/hero.png" alt="ProveNow logo" width="180" />
-
-  <h1>ProveNow</h1>
-
   <p>
     Create and verify point-of-sale transaction commitments on the Midnight Network.
     <br />
