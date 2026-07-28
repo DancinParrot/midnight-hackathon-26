@@ -52,6 +52,7 @@
 </details>
 
 ## About the Project
+> 🏆 **Overall Winner — [MLH Midnight Hackathon, July 2026](https://midnight-hackathon-july-2026.devpost.com/)**
 
 ProveNow is a privacy-preserving invoice application built on Midnight Network. A merchant can compose an invoice, commit its private contents to a Compact smart contract, and share a QR bearer document with an intended verifier. The verifier reconstructs the commitment locally and generates a zero-knowledge proof that the private invoice matches the public on-chain commitment.
 
